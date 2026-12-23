@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mesh-gradient-mu — ぼかしグラデーション背景素材ジェネレーター</title>
+<meta name="description" content="ブログ見出し・SNSヘッダー・スライド背景用のぼかしグラデーション素材を、色とぼかしを選んでSVG/PNG/CSSで持ち帰れる無料ツール。">
+<style>
+  :root{--ink:#26221c;--paper:#faf6ee;--line:#ddd3c0;--accent:#b5502a}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;background:var(--paper);color:var(--ink)}
+  header,main,footer{max-width:960px;margin:0 auto;padding:20px}
+  h1{font-size:26px;margin:8px 0 4px}
+  .lead{color:#5c5546;margin:0 0 16px;line-height:1.7}
+  #preview{border:1px solid var(--line);border-radius:12px;overflow:hidden;line-height:0;background:#fff}
+  #preview svg{width:100%;height:auto;display:block}
+  .panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:18px 0}
+  fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fff}
+  legend{font-weight:700;padding:0 6px}
+  label{display:block;margin:8px 0;font-size:14px}
+  select,input[type=range]{width:100%}
+  .swatches{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .sw{width:34px;height:34px;border-radius:8px;border:2px solid transparent;cursor:pointer;padding:0}
+  .sw[aria-pressed=true]{border-color:var(--ink)}
+  .colors{display:flex;gap:8px;align-items:center;margin-top:6px}
+  input[type=color]{width:44px;height:36px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:2px;cursor:pointer}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 18px}
+  button.act{background:var(--ink);color:#fff;border:0;border-radius:999px;padding:11px 20px;font-size:15px;cursor:pointer}
+  button.act.sub{background:#fff;color:var(--ink);border:1px solid var(--ink)}
+  button.act:hover{opacity:.85}
+  textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:ui-monospace,monospace;font-size:13px;background:#fff}
+  .note{font-size:13px;color:#5c5546;line-height:1.7}
+  #msg{font-size:14px;color:var(--accent);min-height:1.4em}
+  footer{font-size:13px;color:#5c5546}
+</style>
+</head>
+<body>
+<header>
+  <h1>ぼかしグラデーション背景素材ジェネレーター</h1>
+  <p class="lead">ブログの見出し・SNSヘッダー・スライドの背景を作る人のための素材置き場です。
+  色の組み合わせとぼかしの強さを選んで「シャッフル」を押すと、色の円が溶け合った背景ができます。
+  SVG・PNG・CSSのどれでも持ち帰れます。生成はすべてブラウザの中だけで行われ、画像がサーバーへ送られることはありません。</p>
+</header>
+<main>
+  <div id="preview" aria-label="プレビュー"></div>
+
+  <div class="panel">
+    <fieldset>
+      <legend>色の組み合わせ</legend>
+      <div class="swatches" id="palettes"></div>
+      <label>自分で変える（背景＋4色）</label>
+      <div class="colors" id="customColors"></div>
+    </fieldset>
+    <fieldset>
+      <legend>大きさ</legend>
+      <label>用途
+        <select id="size"></select>
+      </label>
+      <label>色の円の数 <span id="countVal"></span>
+        <input type="range" id="count" min="3" max="10" step="1" value="6">
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>質感</legend>
+      <label>ぼかしの強さ <span id="blurVal"></span>
+        <input type="range" id="blur" min="20" max="220" step="5" value="110">
+      </label>
+      <label><input type="checkbox" id="grain" checked> フィルムのような粒を薄く入れる</label>
+    </fieldset>
+  </div>
+
+  <div class="actions">
+    <button class="act" id="shuffle">シャッフル（配置を変える）</button>
+    <button class="act sub" id="dlSvg">SVGで保存</button>
+    <button class="act sub" id="dlPng">PNGで保存</button>
+    <button class="act sub" id="copyCss">CSSをコピー</button>
+  </div>
+  <p id="msg" role="status"></p>
+  <label for="cssOut">CSS（radial-gradientの重ねで近似したもの。SVG/PNGと完全には一致しません）</label>
+  <textarea id="cssOut" readonly></textarea>
+  <p class="note">作った背景は商用・非商用を問わず自由に使えます（MITライセンスのツールで生成した画像に権利主張はしません）。
+  PNG保存はブラウザの描画機能を使うため、粒の見え方はブラウザによって少し変わることがあります。</p>
+</main>
+<footer>mesh-gradient-mu — 毎日1つ作る取り組みの2026-12-23分。ソースはGitHubで公開しています。</footer>
+
+<script src="mesh-gradient-mu.js"></script>
+<script>
+(function(){
+  "use strict";
+  var M = window.MeshGradientMu;
+  var state = {
+    palette: M.PALETTES[0],
+    bg: M.PALETTES[0].bg,
+    colors: M.PALETTES[0].colors.slice(),
+    size: M.SIZES[0],
+    seed: 20261223
+  };
+  var $ = function(id){ return document.getElementById(id); };
+
+  // パレットの見本ボタン
+  M.PALETTES.forEach(function(p){
+    var b = document.createElement("button");
+    b.className = "sw"; b.title = p.name; b.setAttribute("aria-label", p.name);
+    b.setAttribute("aria-pressed", p === state.palette ? "true" : "false");
+    b.style.background = "linear-gradient(135deg," + p.colors.join(",") + ")";
+    b.addEventListener("click", function(){
+      state.palette = p; state.bg = p.bg; state.colors = p.colors.slice();
+      Array.prototype.forEach.call($("palettes").children, function(el){ el.setAttribute("aria-pressed","false"); });
+      b.setAttribute("aria-pressed","true");
+      syncColorInputs(); render();
+    });
+    $("palettes").appendChild(b);
+  });
+
+  // 自分で変える色（背景＋4色）
+  var colorInputs = [];
+  for (var i = 0; i < 5; i++) {
+    var inp = document.createElement("input");
+    inp.type = "color"; inp.setAttribute("aria-label", i === 0 ? "背景色" : "色" + i);
+    (function(idx, el){
+      el.addEventListener("input", function(){
+        if (idx === 0) state.bg = el.value; else state.colors[idx - 1] = el.value;
+        render();
+      });
+    })(i, inp);
+    colorInputs.push(inp); $("customColors").appendChild(inp);
+  }
+  function syncColorInputs(){
+    colorInputs[0].value = state.bg;
+    state.colors.forEach(function(c, i){ colorInputs[i + 1].value = c; });
+  }
+
+  M.SIZES.forEach(function(s){
+    var o = document.createElement("option");
+    o.value = s.id; o.textContent = s.name; $("size").appendChild(o);
+  });
+  $("size").addEventListener("change", function(){
+    state.size = M.SIZES.filter(function(s){ return s.id === $("size").value; })[0];
+    render();
+  });
+  ["count","blur","grain"].forEach(function(id){ $(id).addEventListener("input", render); });
+  $("shuffle").addEventListener("click", function(){
+    state.seed = Math.floor(Math.random() * 2147483647);
+    render();
+  });
+
+  function current(){
+    var count = Number($("count").value), blur = Number($("blur").value);
+    var blobs = M.generateBlobs(state.seed, count, state.size.w, state.size.h, state.colors);
+    return { w: state.size.w, h: state.size.h, bg: state.bg, blobs: blobs,
+             blur: blur, grain: $("grain").checked };
+  }
+  function render(){
+    $("countVal").textContent = $("count").value + "個";
+    $("blurVal").textContent = $("blur").value;
+    var opts = current();
+    $("preview").innerHTML = M.buildSvg(opts);
+    $("cssOut").value = M.buildCss(opts);
+  }
+  function save(blob, name){
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+  }
+  $("dlSvg").addEventListener("click", function(){
+    save(new Blob([M.buildSvg(current())], {type:"image/svg+xml"}), "mesh-gradient-mu.svg");
+    $("msg").textContent = "SVGを保存しました。";
+  });
+  $("dlPng").addEventListener("click", function(){
+    var opts = current();
+    var url = URL.createObjectURL(new Blob([M.buildSvg(opts)], {type:"image/svg+xml"}));
+    var img = new Image();
+    img.onload = function(){
+      var c = document.createElement("canvas");
+      c.width = opts.w; c.height = opts.h;
+      c.getContext("2d").drawImage(img, 0, 0, opts.w, opts.h);
+      URL.revokeObjectURL(url);
+      c.toBlob(function(blob){
+        if (blob) { save(blob, "mesh-gradient-mu.png"); $("msg").textContent = "PNGを保存しました。"; }
+        else $("msg").textContent = "PNGの生成に失敗しました。SVGをお試しください。";
+      }, "image/png");
+    };
+    img.onerror = function(){ $("msg").textContent = "PNGの生成に失敗しました。SVGをお試しください。"; };
+    img.src = url;
+  });
+  $("copyCss").addEventListener("click", function(){
+    var text = $("cssOut").value;
+    function done(){ $("msg").textContent = "CSSをコピーしました。"; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function(){ $("cssOut").select(); document.execCommand("copy"); done(); });
+    } else { $("cssOut").select(); document.execCommand("copy"); done(); }
+  });
+
+  syncColorInputs(); render();
+})();
+</script>
+</body>
+</html>
